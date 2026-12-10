@@ -61,6 +61,35 @@ FIRST_PHASE_GPUS=1 SECOND_PHASE_GPUS=1 \
   examples/zephon/run_training_smoke.sh ./outputs/zephon-training-smoke-1gpu
 ```
 
+To check the batch consumed by the trainer after a single-GPU restart:
+
+```bash
+examples/zephon/run_training_smoke.sh --check-next-batch ./outputs/zephon-batch-check
+```
+
+This mode builds a small offline tokenizer from the bundled JSONL data. It enables
+`--eod-mask-loss` so document boundaries introduce zeros in the loss mask.
+It compares the two ordered microbatches passed to the model at step 3 against an
+uninterrupted run, checking tokens, labels and the loss mask exactly. A second
+restart deliberately skips one global batch. The skipped tensors must match the
+reference, and each field of the subsequently consumed batch must differ. The
+output directory contains the tensor traces and a `comparison.json` with
+mismatch counts and the first differing position.
+
+For a two-GPU to one-GPU restart, run the elastic check instead:
+
+```bash
+examples/zephon/run_training_smoke.sh --check-elastic-batch ./outputs/zephon-elastic-batch-check
+```
+
+The global batch size stays at eight packed sequences. Each of the two data
+ranks consumes four single-sequence microbatches in the uninterrupted run.
+After the step-2 checkpoint, one rank consumes all eight. Within each step the
+check compares the collection of complete (tokens, labels, loss mask) triples
+and their multiplicities. Reassignment across ranks can change the order of
+sequences. Token order and the matching labels and mask within each sequence
+must be preserved.
+
 Set `TOKENIZER_MODEL` to a local Hugging Face tokenizer directory to avoid a
 download. `FIRST_PHASE_GPUS`, `SECOND_PHASE_GPUS`, `CANONICAL_REPLICAS`, and
 `ZEPHON_RUN_ID` configure the two phases.
